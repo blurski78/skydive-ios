@@ -1,0 +1,58 @@
+name: Build Skydive iOS IPA
+
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - main
+
+permissions:
+  contents: read
+
+concurrency:
+  group: skydive-ios-ipa-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  build:
+    name: Build unsigned iOS IPA
+    runs-on: macos-26
+    timeout-minutes: 90
+
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Select Xcode 27
+        shell: bash
+        run: |
+          set -euo pipefail
+          XCODE_APP="$(find /Applications -maxdepth 1 -type d -name 'Xcode_27*.app' -print -quit)"
+          if [[ -z "$XCODE_APP" ]]; then
+            echo "::error::Xcode 27 is not installed on this runner."
+            ls -1 /Applications | grep -E '^Xcode' || true
+            exit 1
+          fi
+          sudo xcode-select --switch "$XCODE_APP/Contents/Developer"
+          xcodebuild -version
+
+      - name: Install build tools
+        run: |
+          brew install xcodegen ripgrep
+          python3 --version
+          git --version
+          rustup --version
+          cargo --version
+
+      - name: Build and package Skydive
+        run: bash Scripts/build-macos.sh
+
+      - name: Upload IPA artifact
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: Skydive-unsigned-IPA
+          path: .build/cell-use-demo-unsigned.ipa
+          if-no-files-found: warn
+          compression-level: 0
+          retention-days: 14
